@@ -2031,13 +2031,22 @@ export default function TVPage({
     storage.set("downloaderFolder", folder);
   }, []);
 
-  // Track fullscreen requests from embedded players: entering marks the
-  // overlay embed-driven (hides the app toolbar); leaving exits our overlay
-  // too, so the player's own fullscreen button always toggles out of
-  // fullscreen — no matter which source produced it.
+  // Track fullscreen requests from embedded players. If our overlay is
+  // already up, a guest fullscreen-enter means the user clicked the player's
+  // fullscreen button intending to EXIT — don't stack a second (OS window)
+  // fullscreen on top: undo it and drop the overlay, so one click gets out.
+  const playerFullscreenRef = useRef(playerFullscreen);
+  playerFullscreenRef.current = playerFullscreen;
+  const embedFsRef = useRef(embedFs);
+  embedFsRef.current = embedFs;
   useEffect(() => {
     if (!playing) return;
     const enterH = window.electron?.onWebviewEnterFullscreen?.(() => {
+      if (playerFullscreenRef.current && !embedFsRef.current) {
+        window.electron?.exitGuestFullscreen?.();
+        setPlayerFullscreen(false);
+        return;
+      }
       // requestFullscreen() is rejected when Electron is already in fullscreen -> use css overlay
       setEmbedFs(true);
       setPlayerFullscreen(true);

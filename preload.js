@@ -107,6 +107,9 @@ contextBridge.exposeInMainWorld("electron", {
   },
   offWebviewLeaveFullscreen: (h) =>
     ipcRenderer.removeListener("webview-leave-fullscreen", h),
+  // Force a guest out of HTML fullscreen (used when our own overlay is the
+  // fullscreen layer — a second OS fullscreen must not stack on top).
+  exitGuestFullscreen: () => ipcRenderer.send("guest-exit-fullscreen"),
   // Escape forwarded from a focused guest webContents (guests swallow
   // key events, so the host page can't see them directly)
   onGuestEscape: (cb) => {

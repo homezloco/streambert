@@ -358,6 +358,24 @@ const playerWcIds = new Set();
 const fsGuestWcIds = new Set();
 let sessionsConfigured = false;
 
+// Page asks to undo a guest's HTML fullscreen: run exitFullscreen() inside
+// whichever guest frame is holding it (fullscreen often lives in an iframe).
+ipcMain.on("guest-exit-fullscreen", () => {
+  for (const id of fsGuestWcIds) {
+    try {
+      const wc = webContents.fromId(id);
+      if (!wc || wc.isDestroyed()) continue;
+      for (const f of wc.frames || []) {
+        f.executeJavaScript(
+          "try{if(document.exitFullscreen)document.exitFullscreen();" +
+            "else if(document.webkitExitFullscreen)document.webkitExitFullscreen();" +
+            "}catch(e){}",
+        ).catch(() => {});
+      }
+    } catch {}
+  }
+});
+
 // Returns the default Chromium user agent without Electron/app identifiers.
 function buildCleanUserAgent() {
   return app.userAgentFallback
