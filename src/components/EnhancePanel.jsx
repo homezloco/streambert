@@ -10,15 +10,15 @@ const readNum = (key) => {
   return typeof v === "number" && Number.isFinite(v) ? v : 1;
 };
 
-function Slider({ label, value, onChange }) {
+function Slider({ label, value, onChange, min = 50, max = 200, step = 5 }) {
   return (
     <div className="enh-panel__row">
       <span className="enh-panel__label">{label}</span>
       <input
         type="range"
-        min="50"
-        max="200"
-        step="5"
+        min={min}
+        max={max}
+        step={step}
         value={Math.round(value * 100)}
         onChange={(e) => onChange(Number(e.target.value) / 100)}
       />
@@ -39,6 +39,7 @@ export default function EnhancePanel({ style }) {
   const [sharpen, setSharpen] = useState(
     () => storage.get("playerEnhSharpen") === true,
   );
+  const [boost, setBoost] = useState(() => readNum("playerEnhBoost"));
 
   const setNum = (key, setter) => (v) => {
     setter(v);
@@ -62,17 +63,19 @@ export default function EnhancePanel({ style }) {
     setContrast(1);
     setSaturate(1);
     setSharpen(false);
+    setBoost(1);
     storage.remove("playerEnhBrightness");
     storage.remove("playerEnhContrast");
     storage.remove("playerEnhSaturation");
     storage.remove("playerEnhSharpen");
+    storage.remove("playerEnhBoost");
     pushVideoEnhance();
   };
 
   return (
     <div className="enh-panel" style={style} onClick={(e) => e.stopPropagation()}>
       <div className="enh-panel__head">
-        <span>Picture</span>
+        <span>Enhance</span>
         <button
           className={
             "enh-panel__toggle" + (enabled ? " enh-panel__toggle--on" : "")
@@ -96,6 +99,14 @@ export default function EnhancePanel({ style }) {
         label="Colour"
         value={saturate}
         onChange={setNum("playerEnhSaturation", setSaturate)}
+      />
+      <Slider
+        label="Volume"
+        value={boost}
+        min={100}
+        max={300}
+        step={10}
+        onChange={setNum("playerEnhBoost", setBoost)}
       />
       <div className="enh-panel__row">
         <span className="enh-panel__label">Sharpen</span>

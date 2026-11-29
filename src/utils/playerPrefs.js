@@ -39,13 +39,21 @@ export function playerDefaults() {
 export function videoEnhancePrefs() {
   // Master switch off = report all-defaults so nothing gets applied anywhere.
   if (storage.get("playerEnhEnabled") === false)
-    return { enabled: false, bright: 1, contrast: 1, saturate: 1, sharpen: false };
+    return {
+      enabled: false,
+      bright: 1,
+      contrast: 1,
+      saturate: 1,
+      sharpen: false,
+      boost: 1,
+    };
   return {
     enabled: true,
     bright: numInRange(storage.get("playerEnhBrightness"), 0.5, 2) ?? 1,
     contrast: numInRange(storage.get("playerEnhContrast"), 0.5, 2) ?? 1,
     saturate: numInRange(storage.get("playerEnhSaturation"), 0.5, 2) ?? 1,
     sharpen: storage.get("playerEnhSharpen") === true,
+    boost: numInRange(storage.get("playerEnhBoost"), 1, 4) ?? 1,
   };
 }
 

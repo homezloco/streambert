@@ -721,7 +721,7 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
   // menu gets an "Enhance" toggle; remembered per-host via sb_enh cookie.
   // Config is mutable: /enhance is polled so in-app changes (the player's
   // Picture panel, Settings) apply to an already-playing video.
-  const ENH={bright:+DEF.bright||1,contrast:+DEF.contrast||1,saturate:+DEF.saturate||1,sharpen:DEF.sharpen===true,enabled:DEF.enhEnabled!==false};
+  const ENH={bright:+DEF.bright||1,contrast:+DEF.contrast||1,saturate:+DEF.saturate||1,sharpen:DEF.sharpen===true,boost:+DEF.boost||1,enabled:DEF.enhEnabled!==false};
   const ensureSharp=()=>{
     if(document.getElementById('sb-vsharpdefs'))return;
     const svgd=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -741,13 +741,40 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
   let enhOn=DEF.enhEnabled!==false;
   const enhCk=ck('sb_enh');if(enhCk==='0')enhOn=false;else if(enhCk==='1')enhOn=true;
   const applyEnh=()=>{video.style.filter=(enhOn&&ENH.enabled&&ENH_FILTER)?ENH_FILTER:''};
-  const recompute=()=>{ENH_FILTER=enhFilterOf();if(ENH.sharpen)ensureSharp();applyEnh()};
+  // Volume boost: route audio through a GainNode. Cross-origin sources
+  // silence when tapped by WebAudio, so only same-origin/blob (proxy, /file,
+  // hls.js MSE) sources are boosted; the element's own volume still applies.
+  let boostCtx=null,boostGain=null;
+  const applyBoost=()=>{
+    const b=(ENH.enabled&&ENH.boost>1)?ENH.boost:1;
+    if(b===1&&!boostGain)return;
+    if(!boostGain){
+      const cs=video.currentSrc||video.src||'';
+      let ok=false;
+      if(cs.indexOf('blob:')===0||cs.indexOf(location.origin+'/')===0||cs.charAt(0)==='/')ok=true;
+      else if(cs){try{ok=new URL(cs).origin===location.origin}catch(e){}}
+      if(!ok)return;
+      try{
+        const AC=window.AudioContext||window.webkitAudioContext;
+        if(!AC)return;
+        boostCtx=new AC();
+        const sn=boostCtx.createMediaElementSource(video);
+        boostGain=boostCtx.createGain();
+        sn.connect(boostGain);boostGain.connect(boostCtx.destination);
+        const rs=()=>{try{boostCtx.resume()}catch(e){}};
+        video.addEventListener('play',rs);document.addEventListener('click',rs);
+      }catch(e){boostGain=null;return}
+    }
+    boostGain.gain.value=b;
+  };
+  const recompute=()=>{ENH_FILTER=enhFilterOf();if(ENH.sharpen)ensureSharp();applyEnh();applyBoost()};
   recompute();
+  video.addEventListener('loadedmetadata',applyBoost);
   setInterval(()=>{
     fetch('enhance'+location.search).then(r=>r.json()).then(c=>{
       if(!c)return;
       ENH.bright=c.bright||1;ENH.contrast=c.contrast||1;ENH.saturate=c.saturate||1;
-      ENH.sharpen=c.sharpen===true;ENH.enabled=c.enabled!==false;
+      ENH.sharpen=c.sharpen===true;ENH.boost=c.boost||1;ENH.enabled=c.enabled!==false;
       recompute();
     }).catch(()=>{});
   },2000);
@@ -1878,6 +1905,8 @@ function sanitizePlayerPrefs(p) {
     if (v !== undefined) out[k] = v;
   }
   if (p.sharpen === true) out.sharpen = true;
+  v = num(p.boost, 1, 4);
+  if (v !== undefined) out.boost = v;
   if (p.enabled === false) out.enhEnabled = false;
   return out;
 }

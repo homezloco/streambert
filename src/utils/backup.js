@@ -77,6 +77,7 @@ export const BACKUP_KEYS = [
   "playerEnhContrast",
   "playerEnhSaturation",
   "playerEnhSharpen",
+  "playerEnhBoost",
   "playerAutoFs",
   // Source reliability learning
   "sourceStats",

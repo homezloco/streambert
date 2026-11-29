@@ -2741,6 +2741,9 @@ function PlayerDefaultsSection() {
   const [enhSharpen, setEnhSharpen] = useState(
     () => storage.get("playerEnhSharpen") === true,
   );
+  const [enhBoost, setEnhBoost] = useState(
+    () => storage.get("playerEnhBoost") ?? "",
+  );
   const [enhEnabled, setEnhEnabled] = useState(
     () => storage.get("playerEnhEnabled") !== false,
   );
@@ -3030,9 +3033,10 @@ function PlayerDefaultsSection() {
           <div>
             <div className="settings-label">Video enhancement</div>
             <div className="settings-desc">
-              Brighten a dark picture and sharpen soft streams — applied to
-              the video image itself in both the app's player and embedded
-              site players. Changes apply live.
+              Brighten a dark picture, sharpen soft streams, and boost quiet
+              audio — applied in both the app's player and embedded site
+              players. Changes apply live. Boost only applies where the
+              stream allows it.
             </div>
           </div>
           <div
@@ -3095,6 +3099,16 @@ function PlayerDefaultsSection() {
               options={[
                 { value: false, label: "Sharpen: Off" },
                 { value: true, label: "Sharpen: On" },
+              ]}
+            />
+            <SettingsSelect
+              value={enhBoost}
+              onChange={setEnh("playerEnhBoost", setEnhBoost)}
+              options={[
+                { value: "", label: "Volume: Normal" },
+                { value: 1.5, label: "Volume: +50%" },
+                { value: 2, label: "Volume: +100%" },
+                { value: 3, label: "Volume: ×3" },
               ]}
             />
           </div>
