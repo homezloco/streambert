@@ -652,7 +652,7 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
 <span>&larr;/&rarr;</span> or <span>J</span>/<span>L</span> seek &plusmn;10s &nbsp;<span>&uarr;/&darr;</span> volume<br>
 <span>K</span> play/pause &nbsp;<span>F</span> or double-click fullscreen &nbsp;<span>M</span> mute<br>
 <span>P</span> picture-in-picture &nbsp;<span>,</span>/<span>.</span> frame step<br>
-<span>S</span> skip +85s &nbsp;<span>?</span> this help</div>
+<span>S</span> skip +85s &nbsp;<span>Z</span> cycle fit/zoom &nbsp;<span>?</span> this help</div>
 <div id="menu" hidden>
   <div class="sec" id="qsec">Quality</div>
   <div id="levels"></div>
@@ -799,6 +799,7 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
       case ',':video.pause();video.currentTime=Math.max(0,video.currentTime-1/30);break;
       case '.':video.pause();video.currentTime=Math.min(video.duration||Infinity,video.currentTime+1/30);break;
       case 'p':case 'P':togglePip();break;
+      case 'z':case 'Z':fitI=(fitI+1)%FITS.length;applyFit();break;
     }
   });
   // Skip-intro: +85s button shown during the opening stretch of the video
@@ -1112,15 +1113,23 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
   video.addEventListener('timeupdate',()=>{
     if(abA!=null&&abB!=null&&video.currentTime>=abB)video.currentTime=abA;
   });
-  // ── Fit toggle: contain → cover → fill (for letterboxed/cropped encodes)
-  const FITS=['contain','cover','fill'];let fitI=0;
+  // ── Fit toggle: contain → cover → fill → zoom. object-fit alone can't
+  // remove letterbox bars baked into the frame (aspect already matches the
+  // window), so the last step zooms the frame ~1.33× to crop them.
+  const FITS=[['contain',1],['cover',1],['fill',1],['contain',1.33]];
+  const FITNAMES=['contain','cover','fill','zoom'];
+  let fitI=parseInt(ck('sb_fit'),10)||0;if(fitI<0||fitI>=FITS.length)fitI=0;
   const fitBtn=document.createElement('button');
-  fitBtn.onclick=()=>{
-    fitI=(fitI+1)%FITS.length;video.style.objectFit=FITS[fitI];
-    fitBtn.textContent='Fit: '+FITS[fitI];fitBtn.classList.toggle('on',fitI!==0);
-    menu.hidden=true;
+  const applyFit=()=>{
+    video.style.objectFit=FITS[fitI][0];
+    video.style.transform=FITS[fitI][1]>1?'scale('+FITS[fitI][1]+')':'';
+    fitBtn.textContent='Fit: '+FITNAMES[fitI];
+    fitBtn.classList.toggle('on',fitI!==0);
+    document.cookie='sb_fit='+fitI+';path=/;max-age=31536000';
   };
+  fitBtn.onclick=()=>{fitI=(fitI+1)%FITS.length;applyFit();menu.hidden=true;};
   fitBtn.textContent='Fit: contain';playOpts.appendChild(fitBtn);
+  applyFit();
   // ── Snapshot: grab the current frame as PNG (saved to Downloads/Streambert)
   const toast=document.getElementById('toast');
   let toastT=null;
