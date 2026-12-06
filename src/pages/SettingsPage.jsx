@@ -2744,6 +2744,7 @@ function PlayerDefaultsSection() {
   const [enhBoost, setEnhBoost] = useState(
     () => storage.get("playerEnhBoost") ?? "",
   );
+  const [enhFit, setEnhFit] = useState(() => storage.get("playerEnhFit") ?? "");
   const [enhEnabled, setEnhEnabled] = useState(
     () => storage.get("playerEnhEnabled") !== false,
   );
@@ -2752,8 +2753,7 @@ function PlayerDefaultsSection() {
   const setEnh = (key, setter) => (v) => {
     setter(v);
     if (v === "") storage.remove(key);
-    else if (v === true || v === false) storage.set(key, v);
-    else storage.set(key, Number(v));
+    else storage.set(key, v);
     pushVideoEnhance();
     flash();
   };
@@ -3109,6 +3109,17 @@ function PlayerDefaultsSection() {
                 { value: 1.5, label: "Volume: +50%" },
                 { value: 2, label: "Volume: +100%" },
                 { value: 3, label: "Volume: ×3" },
+              ]}
+            />
+            <SettingsSelect
+              value={enhFit}
+              onChange={setEnh("playerEnhFit", setEnhFit)}
+              options={[
+                { value: "", label: "Fit: Normal" },
+                { value: "cover", label: "Fit: Crop fill" },
+                { value: "fill", label: "Fit: Stretch" },
+                { value: "zoom", label: "Fit: Zoom" },
+                { value: "zoomwide", label: "Fit: Zoom+" },
               ]}
             />
           </div>

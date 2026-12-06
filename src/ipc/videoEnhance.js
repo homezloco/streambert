@@ -14,6 +14,7 @@ let cfg = {
   saturate: 1,
   sharpen: false,
   boost: 1,
+  fit: "",
 };
 const watched = new Set(); // live guest webContents
 
@@ -22,12 +23,14 @@ const clamp01 = (v) =>
 const clampBoost = (v) =>
   typeof v === "number" && Number.isFinite(v) && v >= 1 && v <= 4 ? v : 1;
 
-const isDefault = () =>
-  cfg.enabled === false ||
-  (cfg.bright === 1 &&
-    cfg.contrast === 1 &&
-    cfg.saturate === 1 &&
-    !cfg.sharpen);
+// Fit modes: object-fit for real aspect mismatches; transform:scale for
+// letterbox bars baked into the frame (object-fit can't reach those).
+const FIT_MAP = {
+  cover: { fit: "cover" },
+  fill: { fit: "fill" },
+  zoom: { scale: 1.34 },
+  zoomwide: { scale: 1.55 },
+};
 
 const SHARP_DEFS =
   '<filter id="sb-vsharp">' +
@@ -74,24 +77,33 @@ window.__sbBoostGo&&window.__sbBoostGo();`;
 }
 
 function injectJs() {
-  let visual;
-  if (isDefault()) {
-    // Turning the feature off removes previously injected nodes so the
-    // change applies live to an already-playing video.
-    visual = `var s=document.getElementById('sb-venh');if(s)s.remove();
-      var g=document.getElementById('sb-vsharpdefs');if(g)g.remove();`;
-  } else {
+  const decls = [];
+  if (cfg.enabled !== false) {
     const parts = [];
     if (cfg.bright !== 1) parts.push(`brightness(${cfg.bright})`);
     if (cfg.contrast !== 1) parts.push(`contrast(${cfg.contrast})`);
     if (cfg.saturate !== 1) parts.push(`saturate(${cfg.saturate})`);
     if (cfg.sharpen) parts.push("url(#sb-vsharp)");
-    const rule = `video{filter:${parts.join(" ")} !important}`;
+    if (parts.length) decls.push(`filter:${parts.join(" ")} !important`);
+    const f = FIT_MAP[cfg.fit];
+    if (f) {
+      if (f.fit) decls.push(`object-fit:${f.fit} !important`);
+      if (f.scale) decls.push(`transform:scale(${f.scale}) !important`);
+    }
+  }
+  let visual;
+  if (!decls.length) {
+    // Defaults / disabled: remove previously injected nodes so the change
+    // applies live to an already-playing video.
+    visual = `var s=document.getElementById('sb-venh');if(s)s.remove();
+      var g=document.getElementById('sb-vsharpdefs');if(g)g.remove();`;
+  } else {
+    const rule = `video{${decls.join(";")}}`;
     visual = `var st=document.getElementById('sb-venh');
     if(!st){st=document.createElement('style');st.id='sb-venh';
       (document.head||document.documentElement).appendChild(st);}
     st.textContent=${JSON.stringify(rule)};
-    if(${cfg.sharpen ? "true" : "false"}&&!document.getElementById('sb-vsharpdefs')){
+    if(${cfg.sharpen && cfg.enabled !== false ? "true" : "false"}&&!document.getElementById('sb-vsharpdefs')){
       var s=document.createElementNS('http://www.w3.org/2000/svg','svg');
       s.id='sb-vsharpdefs';s.setAttribute('width','0');s.setAttribute('height','0');
       s.setAttribute('style','position:absolute');
@@ -141,6 +153,7 @@ function register() {
       saturate: clamp01(c?.saturate),
       sharpen: c?.sharpen === true,
       boost: clampBoost(c?.boost),
+      fit: FIT_MAP[c?.fit] ? c.fit : "",
     };
     // Live-apply to everything currently playing
     for (const wc of watched) applyTo(wc);

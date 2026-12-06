@@ -721,7 +721,7 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
   // menu gets an "Enhance" toggle; remembered per-host via sb_enh cookie.
   // Config is mutable: /enhance is polled so in-app changes (the player's
   // Picture panel, Settings) apply to an already-playing video.
-  const ENH={bright:+DEF.bright||1,contrast:+DEF.contrast||1,saturate:+DEF.saturate||1,sharpen:DEF.sharpen===true,boost:+DEF.boost||1,enabled:DEF.enhEnabled!==false};
+  const ENH={bright:+DEF.bright||1,contrast:+DEF.contrast||1,saturate:+DEF.saturate||1,sharpen:DEF.sharpen===true,boost:+DEF.boost||1,fit:DEF.fit||'',enabled:DEF.enhEnabled!==false};
   const ensureSharp=()=>{
     if(document.getElementById('sb-vsharpdefs'))return;
     const svgd=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -767,14 +767,29 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
     }
     boostGain.gain.value=b;
   };
-  const recompute=()=>{ENH_FILTER=enhFilterOf();if(ENH.sharpen)ensureSharp();applyEnh();applyBoost()};
+  // Fit from the app (⚙ panel / Settings) — when set it overrides the gear
+  // menu's own fit button (which only affects object-fit/zoom locally).
+  const ENH_FITMAP={cover:['cover',1],fill:['fill',1],zoom:['contain',1.34],zoomwide:['contain',1.55]};
+  let enhFitApplied=false;
+  const applyEnhFit=()=>{
+    const m=ENH.enabled&&ENH.fit?ENH_FITMAP[ENH.fit]:null;
+    if(!m){
+      // Fit cleared from the app — hand the element back to the gear button's state
+      if(enhFitApplied){enhFitApplied=false;applyFit();}
+      return;
+    }
+    enhFitApplied=true;
+    video.style.objectFit=m[0];
+    video.style.transform=m[1]>1?'scale('+m[1]+')':'';
+  };
+  const recompute=()=>{ENH_FILTER=enhFilterOf();if(ENH.sharpen)ensureSharp();applyEnh();applyBoost();applyEnhFit()};
   recompute();
   video.addEventListener('loadedmetadata',applyBoost);
   setInterval(()=>{
     fetch('enhance'+location.search).then(r=>r.json()).then(c=>{
       if(!c)return;
       ENH.bright=c.bright||1;ENH.contrast=c.contrast||1;ENH.saturate=c.saturate||1;
-      ENH.sharpen=c.sharpen===true;ENH.boost=c.boost||1;ENH.enabled=c.enabled!==false;
+      ENH.sharpen=c.sharpen===true;ENH.boost=c.boost||1;ENH.fit=c.fit||'';ENH.enabled=c.enabled!==false;
       recompute();
     }).catch(()=>{});
   },2000);
@@ -1120,13 +1135,13 @@ body.idle #gear,body.idle #pip,body.idle #tv,body.idle #skip,body.idle #seekbar{
   const FITNAMES=['contain','cover','fill','zoom'];
   let fitI=parseInt(ck('sb_fit'),10)||0;if(fitI<0||fitI>=FITS.length)fitI=0;
   const fitBtn=document.createElement('button');
-  const applyFit=()=>{
+  function applyFit(){
     video.style.objectFit=FITS[fitI][0];
     video.style.transform=FITS[fitI][1]>1?'scale('+FITS[fitI][1]+')':'';
     fitBtn.textContent='Fit: '+FITNAMES[fitI];
     fitBtn.classList.toggle('on',fitI!==0);
     document.cookie='sb_fit='+fitI+';path=/;max-age=31536000';
-  };
+  }
   fitBtn.onclick=()=>{fitI=(fitI+1)%FITS.length;applyFit();menu.hidden=true;};
   fitBtn.textContent='Fit: contain';playOpts.appendChild(fitBtn);
   applyFit();
@@ -1916,6 +1931,7 @@ function sanitizePlayerPrefs(p) {
   if (p.sharpen === true) out.sharpen = true;
   v = num(p.boost, 1, 4);
   if (v !== undefined) out.boost = v;
+  if (["cover", "fill", "zoom", "zoomwide"].includes(p.fit)) out.fit = p.fit;
   if (p.enabled === false) out.enhEnabled = false;
   return out;
 }

@@ -4158,6 +4158,17 @@ kbd {
     flex-shrink: 0;
 }
 
+.enh-panel__select {
+    flex: 1;
+    background: var(--surface3, rgba(255, 255, 255, 0.08));
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
 .enh-panel__toggle {
     background: var(--surface3, rgba(255, 255, 255, 0.08));
     border: 1px solid var(--border);

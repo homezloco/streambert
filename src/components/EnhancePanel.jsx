@@ -40,6 +40,7 @@ export default function EnhancePanel({ style }) {
     () => storage.get("playerEnhSharpen") === true,
   );
   const [boost, setBoost] = useState(() => readNum("playerEnhBoost"));
+  const [fit, setFit] = useState(() => storage.get("playerEnhFit") || "");
 
   const setNum = (key, setter) => (v) => {
     setter(v);
@@ -64,11 +65,13 @@ export default function EnhancePanel({ style }) {
     setSaturate(1);
     setSharpen(false);
     setBoost(1);
+    setFit("");
     storage.remove("playerEnhBrightness");
     storage.remove("playerEnhContrast");
     storage.remove("playerEnhSaturation");
     storage.remove("playerEnhSharpen");
     storage.remove("playerEnhBoost");
+    storage.remove("playerEnhFit");
     pushVideoEnhance();
   };
 
@@ -108,6 +111,26 @@ export default function EnhancePanel({ style }) {
         step={10}
         onChange={setNum("playerEnhBoost", setBoost)}
       />
+      <div className="enh-panel__row">
+        <span className="enh-panel__label">Fit</span>
+        <select
+          className="enh-panel__select"
+          value={fit}
+          onChange={(e) => {
+            const v = e.target.value;
+            setFit(v);
+            if (v) storage.set("playerEnhFit", v);
+            else storage.remove("playerEnhFit");
+            pushVideoEnhance();
+          }}
+        >
+          <option value="">Normal</option>
+          <option value="cover">Crop fill</option>
+          <option value="fill">Stretch</option>
+          <option value="zoom">Zoom</option>
+          <option value="zoomwide">Zoom+</option>
+        </select>
+      </div>
       <div className="enh-panel__row">
         <span className="enh-panel__label">Sharpen</span>
         <button

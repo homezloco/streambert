@@ -46,7 +46,9 @@ export function videoEnhancePrefs() {
       saturate: 1,
       sharpen: false,
       boost: 1,
+      fit: "",
     };
+  const fit = storage.get("playerEnhFit");
   return {
     enabled: true,
     bright: numInRange(storage.get("playerEnhBrightness"), 0.5, 2) ?? 1,
@@ -54,6 +56,7 @@ export function videoEnhancePrefs() {
     saturate: numInRange(storage.get("playerEnhSaturation"), 0.5, 2) ?? 1,
     sharpen: storage.get("playerEnhSharpen") === true,
     boost: numInRange(storage.get("playerEnhBoost"), 1, 4) ?? 1,
+    fit: ["cover", "fill", "zoom", "zoomwide"].includes(fit) ? fit : "",
   };
 }
 
