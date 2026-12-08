@@ -472,9 +472,14 @@ export default function TVPage({
   titleKeyRef.current = titleKey;
   // Source reliability: true once this play produced a stream or video
   const statsOkRef = useRef(false);
+  // True only once a video has actually been seen playing (ct > 2) — a
+  // stronger success signal than "an m3u8 got fetched", which aggregators
+  // emit even when their backend then fails inside their own error UI.
+  const sawPlaybackRef = useRef(false);
   const playStartRef = useRef(Date.now());
-  // Guard: at most one stats-driven auto-switch per play
-  const autoSwitchedRef = useRef(false);
+  // Sources already tried this play — drives the cascade failover
+  const triedSourcesRef = useRef(new Set());
+  const [allSourcesFailed, setAllSourcesFailed] = useState(false);
   // One-shot resume seek per play
   const resumedRef = useRef(false);
   // Accent colour + subtitle lang come from App-level state (via props),
@@ -1002,50 +1007,71 @@ export default function TVPage({
   useEffect(() => {
     if (!m3u8Url) {
       statsOkRef.current = false;
+      sawPlaybackRef.current = false;
       resumedRef.current = false;
       playStartRef.current = Date.now();
     }
   }, [m3u8Url]);
 
-  // A play that produced no stream and no resolved URL after 30s counts as a
-  // source failure — and auto-fails over to the best proven source (once per
-  // play, so a dead network can't cascade through every source).
+  // A play that produced no playback after a grace period counts as a source
+  // failure. Progress-tracked sources require an actually-playing video —
+  // aggregators fetch playlists during probing even when the backend then
+  // fails inside its own error UI, so m3u8 alone isn't proof. Each failure
+  // hops to the next untried source (best-proven first, then list order,
+  // skipping movie-only sources) until something plays or all are tried.
   useEffect(() => {
     if (!playing) return;
+    const delay = triedSourcesRef.current.size > 0 ? 15000 : 30000;
     const t = setTimeout(() => {
-      if (
-        !statsOkRef.current &&
-        !resolvedPlayerUrlRef.current &&
-        !nativeSwapRef.current
-      ) {
-        const dead = playerSourceRef.current;
-        recordSourceResult(dead, false);
-        if (!autoSwitchedRef.current) {
-          const sel = sourceScore(dead);
-          let best = null;
-          let bestScore = 0;
-          for (const src of PLAYER_SOURCES) {
-            if (src.id === dead || src.async) continue;
-            const sc = sourceScore(src.id);
-            if (sc !== null && sc > bestScore) {
-              best = src.id;
-              bestScore = sc;
-            }
-          }
-          if (best && bestScore >= 0.6 && (sel === null || bestScore > sel)) {
-            autoSwitchedRef.current = true;
-            setPlayerSource(best);
-            storage.set(STORAGE_KEYS.PLAYER_SOURCE, best);
-          }
+      const cur = playerSourceRef.current;
+      const sawOk = sourceSupportsProgress(cur)
+        ? sawPlaybackRef.current
+        : statsOkRef.current;
+      if (sawOk || resolvedPlayerUrlRef.current || nativeSwapRef.current)
+        return;
+      recordSourceResult(cur, false);
+      triedSourcesRef.current.add(cur);
+      // Prefer the best-proven untried source…
+      let best = null;
+      let bestScore = 0;
+      for (const src of PLAYER_SOURCES) {
+        if (src.async || src.movieOnly || triedSourcesRef.current.has(src.id))
+          continue;
+        const sc = sourceScore(src.id);
+        if (sc !== null && sc > bestScore) {
+          best = src.id;
+          bestScore = sc;
         }
       }
-    }, 30000);
+      // …otherwise just the next untried source in list order
+      const next =
+        best && bestScore >= 0.6
+          ? best
+          : (PLAYER_SOURCES.find(
+              (s) =>
+                !s.async &&
+                !s.movieOnly &&
+                !triedSourcesRef.current.has(s.id),
+            )?.id ?? null);
+      if (next) {
+        const fromLabel =
+          PLAYER_SOURCES.find((s) => s.id === cur)?.label ?? cur;
+        const toLabel =
+          PLAYER_SOURCES.find((s) => s.id === next)?.label ?? next;
+        showToast(`${fromLabel} failed — trying ${toLabel}`);
+        // Transient switch: don't overwrite the saved default on a flaky day
+        setPlayerSource(next);
+      } else {
+        setAllSourcesFailed(true);
+      }
+    }, delay);
     return () => clearTimeout(t);
   }, [playing, playerSource, selectedEp]);
 
-  // Re-arm the auto-switch guard on each new play/episode
+  // Re-arm the cascade on each new play/episode
   useEffect(() => {
-    autoSwitchedRef.current = false;
+    triedSourcesRef.current.clear();
+    setAllSourcesFailed(false);
   }, [playing, selectedEp]);
 
   // Native player: on the first real stream URL, replay it through the app's
@@ -1728,6 +1754,7 @@ export default function TVPage({
             const ct = result.currentTime;
 
             // Video actually playing (covers progressive mp4 too) → source ok
+            if (ct > 2) sawPlaybackRef.current = true;
             if (ct > 2 && !statsOkRef.current) {
               statsOkRef.current = true;
               recordSourceResult(
@@ -2450,6 +2477,45 @@ export default function TVPage({
                     </span>
                   </div>
                 )}
+                {/* Every source exhausted by the failover cascade */}
+                {allSourcesFailed && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      zIndex: 10,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: "rgba(0,0,0,0.9)",
+                      gap: 10,
+                      borderRadius: "inherit",
+                    }}
+                  >
+                    <span style={{ fontSize: 28 }}>⚠️</span>
+                    <span style={{ fontSize: 14, color: "var(--text2)" }}>
+                      This one won't play right now
+                    </span>
+                    <span style={{ fontSize: 12, color: "var(--text3)" }}>
+                      Every source failed to respond — try again, or pick a
+                      source manually above.
+                    </span>
+                    <button
+                      className="player-overlay-btn player-overlay-btn--static"
+                      onClick={() => {
+                        triedSourcesRef.current.clear();
+                        setAllSourcesFailed(false);
+                        const saved =
+                          storage.get(STORAGE_KEYS.PLAYER_SOURCE) ||
+                          NON_ANIME_DEFAULT_SOURCE;
+                        setPlayerSource(saved);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )}
                 {/* Pop-out active: main stream paused, pop-out has real player */}
                 {pipOpen && (
                   <div
@@ -2866,6 +2932,8 @@ export default function TVPage({
                             setShowSourceMenu(false);
                             if (src.id === playerSource) return;
                             // Manual selection wins over auto-failover
+                            triedSourcesRef.current.clear();
+                            setAllSourcesFailed(false);
                             if (selectedEp) {
                               clearFailoverSource(
                                 `tv_${item.id}_s${selectedSeason}_e${selectedEp.episode_number}_${dubMode}`,
